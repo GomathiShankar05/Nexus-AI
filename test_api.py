@@ -30,7 +30,26 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("Shared Public Demo", page.text)
         self.assertTrue(self.client.get("/app-config").json()["demo_mode"])
-        self.assertEqual(self.client.get("/health").json(), {"status": "healthy"})
+
+    def test_health_get_returns_ok(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_health_head_returns_200(self):
+        response = self.client.head("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"")
+
+    def test_health_pings_do_not_touch_rate_limiter(self):
+        with mock.patch.object(main.demo_rate_limiter, "check", wraps=main.demo_rate_limiter.check) as check:
+            for _ in range(50):
+                self.assertEqual(self.client.get("/health").status_code, 200)
+                self.assertEqual(self.client.head("/health").status_code, 200)
+            check.assert_not_called()
+        # The per-minute quota (3 in these tests) is still fully available for chat.
+        for _ in range(3):
+            self.assertEqual(self.client.post("/chat", json={"message": "hello"}).status_code, 200)
 
     def test_chat_creates_conversation_and_memory_suggestion(self):
         response = self.client.post("/chat", json={"message": "I am learning Rust"})

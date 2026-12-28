@@ -103,7 +103,8 @@ render.yaml        Render Blueprint
 | `POST` | `/memory-suggestions/{id}/approve` | Approve (with `importance`) |
 | `DELETE` | `/memory-suggestions/{id}` | Dismiss |
 | `GET/PUT` | `/memory-settings` | Ask-before-saving toggle |
-| `GET` | `/health` · `/app-config` | Health check · demo flags |
+| `GET/HEAD` | `/health` | Health check (`{"status": "ok"}`, no DB or AI calls) |
+| `GET` | `/app-config` | Demo flags |
 
 Interactive docs are at **`/docs`** (Swagger UI) while the server runs.
 

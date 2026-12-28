@@ -265,9 +265,10 @@ def app_config():
     }
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
-    return {"status": "healthy"}
+    # Keep-alive / uptime target: no DB, no Gemini, no rate limiter.
+    return {"status": "ok"}
 
 
 @app.get("/conversations")
