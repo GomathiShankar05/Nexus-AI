@@ -1,299 +1,225 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nexus AI</title>
+    <title>Nexus AI · Personal assistant with long-term memory</title>
+    <meta name="description" content="Nexus is an AI assistant that remembers what matters, with reviewable, user-approved long-term memory.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="/static/style.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" crossorigin="anonymous"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 
-<body>
+<body data-demo-mode="{{ 'true' if demo_mode else 'false' }}">
 
-    <div class="app-container">
+    <div class="app" id="app">
 
-        <!-- Sidebar -->
-        <aside class="sidebar">
-
+        <!-- Left sidebar: conversations -->
+        <aside class="sidebar" id="sidebar" aria-label="Conversations">
             <div class="brand">
-                <div class="brand-icon">N</div>
-                <h2>NEXUS</h2>
+                <div class="brand-mark" aria-hidden="true">N</div>
+                <div class="brand-text">
+                    <strong>Nexus AI</strong>
+                    <small>Memory System 2.0</small>
+                </div>
+                <button class="icon-btn sidebar-close" id="sidebar-close" type="button" aria-label="Close sidebar">
+                    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
             </div>
 
-            <button class="new-chat-btn">
-                + New Chat
+            <button class="new-chat-btn" id="new-chat-btn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                New chat
             </button>
 
-            <div class="sidebar-section">
-                <p class="section-title">WORKSPACE</p>
+            <nav class="history" id="chat-history" aria-live="polite">
+                <div class="skeleton-list"><span></span><span></span><span></span></div>
+            </nav>
 
-                <button class="nav-item active">
-                    <span>◈</span> General Assistant
-                </button>
-
-                <button class="nav-item">
-                    <span>⌘</span> Mentor Mode
-                </button>
-
-                <button class="nav-item" id="memory-nav">
-                    <span>▤</span> Memory
-                </button>
-            </div>
-
-            <div class="sidebar-section history-section">
-                <p class="section-title">RECENT CHATS</p>
-
-                <div class="chat-history" id="chat-history">
-                    <p>Loading conversations...</p>
+            <div class="sidebar-footer">
+                <div class="user-avatar" aria-hidden="true">{{ 'D' if demo_mode else 'U' }}</div>
+                <div>
+                    <strong>{{ 'Demo visitor' if demo_mode else 'Nexus User' }}</strong>
+                    <small>{{ 'Shared workspace' if demo_mode else 'Personal workspace' }}</small>
                 </div>
             </div>
-
-            <div class="sidebar-bottom">
-                <div class="user-profile">
-                    <div class="user-avatar">U</div>
-
-                    <div class="user-info">
-                        <strong>Nexus User</strong>
-                        <small>Personal Workspace</small>
-                    </div>
-                </div>
-            </div>
-
         </aside>
 
+        <div class="scrim" id="scrim" hidden></div>
 
-        <!-- Main Workspace -->
-        <main class="main-content">
-
-            <!-- Top Navigation -->
+        <!-- Main chat column -->
+        <main class="main">
             <header class="topbar">
-
-                <div class="current-mode">
-                    <span class="status-dot"></span>
-                    <span>General Assistant</span>
-                </div>
-
-                <button class="settings-btn">
-                    Settings
+                <button class="icon-btn sidebar-open" id="sidebar-open" type="button" aria-label="Open conversations">
+                    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
                 </button>
 
+                <div class="mode-switch" role="radiogroup" aria-label="Assistant mode">
+                    <button type="button" class="mode-option active" data-mode="General Assistant" role="radio" aria-checked="true">General</button>
+                    <button type="button" class="mode-option" data-mode="Mentor Mode" role="radio" aria-checked="false">Mentor</button>
+                </div>
+
+                <div class="topbar-title" id="conversation-title">New conversation</div>
+
+                {% if demo_mode %}
+                <div class="demo-badge" tabindex="0" aria-describedby="demo-tooltip">
+                    <span class="demo-dot" aria-hidden="true"></span>
+                    Shared Public Demo
+                    <div class="demo-tooltip" role="tooltip" id="demo-tooltip">
+                        Everyone who visits shares this workspace. Data resets automatically when the server
+                        spins down, and chat is rate limited. Please don't share anything personal.
+                    </div>
+                </div>
+                {% endif %}
+
+                <button class="memory-toggle" id="memory-toggle" type="button" aria-controls="memory-panel" aria-expanded="true">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-4 12.7V18h8v-2.3A7 7 0 0 0 12 3zM9 21h6"/></svg>
+                    <span>Memory</span>
+                    <span class="count-badge" id="pending-count-badge" hidden>0</span>
+                </button>
             </header>
 
-
-            <!-- Chat Area -->
-            <section class="chat-area">
-
-                <div class="welcome-screen">
-
-                    <div class="welcome-icon">
-                        N
-                    </div>
-
-                    <h1>What can I help you with?</h1>
-
-                    <p>
-                        Your personal AI assistant.
-                        Ask questions, explore ideas, or start learning something new.
+            <section class="chat" id="chat" aria-live="polite">
+                <div class="welcome" id="welcome">
+                    <div class="welcome-mark" aria-hidden="true">N</div>
+                    <h1>An AI assistant that <span class="gradient-text">remembers what matters</span>.</h1>
+                    <p class="welcome-sub">
+                        Nexus picks up useful facts from your chats, <strong>asks before saving them</strong>,
+                        and draws on those memories and earlier conversations to give answers that fit you.
                     </p>
 
-                    <div class="suggestion-container">
-
-                        <div class="suggestion-card">
-                            <span>01</span>
-                            <h3>Learn something</h3>
-                            <p>Understand programming and technology concepts.</p>
+                    <div class="feature-row">
+                        <div class="feature">
+                            <span class="feature-icon">✓</span>
+                            <div><strong>You approve memories</strong><small>Suggestions wait in a review queue</small></div>
                         </div>
-
-                        <div class="suggestion-card">
-                            <span>02</span>
-                            <h3>Build something</h3>
-                            <p>Develop projects and solve technical problems.</p>
+                        <div class="feature">
+                            <span class="feature-icon">⟲</span>
+                            <div><strong>Context-aware recall</strong><small>Relevant memories and past chats</small></div>
                         </div>
-
-                        <div class="suggestion-card">
-                            <span>03</span>
-                            <h3>Explore ideas</h3>
-                            <p>Discuss questions, concepts and new possibilities.</p>
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </section>
-
-
-            <!-- Memory Area -->
-            <section class="memory-area" id="memory-area" style="display: none;">
-
-                <div class="memory-header">
-                    <h1>Memory</h1>
-                    <p>Manage saved information and review suggestions before Nexus remembers them.</p>
-
-                    <div class="memory-toolbar">
-                        <input id="memory-search" type="search" placeholder="Search memories...">
-                        <select id="memory-category-filter">
-                            <option value="">All categories</option>
-                            <option value="personal">Personal</option>
-                            <option value="project">Project</option>
-                            <option value="education">Education</option>
-                            <option value="career">Career</option>
-                            <option value="preferences">Preferences</option>
-                            <option value="goals">Goals</option>
-                            <option value="other">Other</option>
-                        </select>
-                        <select id="memory-importance-filter">
-                            <option value="">All importance levels</option>
-                            <option value="normal">Normal</option>
-                            <option value="important">Important</option>
-                        </select>
-                        <button id="refresh-memories-btn" type="button">Refresh</button>
-                    </div>
-
-                    <div class="memory-create-panel">
-                        <h2>Add a memory</h2>
-                        <textarea id="new-memory-content" rows="3" placeholder="What should Nexus remember?"></textarea>
-                        <div class="memory-create-controls">
-                            <select id="new-memory-category">
-                                <option value="personal">Personal</option>
-                                <option value="project">Project</option>
-                                <option value="education">Education</option>
-                                <option value="career">Career</option>
-                                <option value="preferences">Preferences</option>
-                                <option value="goals">Goals</option>
-                                <option value="other">Other</option>
-                            </select>
-                            <select id="new-memory-importance">
-                                <option value="normal">Normal importance</option>
-                                <option value="important">Important</option>
-                            </select>
-                            <button id="add-memory-btn" type="button">Add Memory</button>
+                        <div class="feature">
+                            <span class="feature-icon">◎</span>
+                            <div><strong>Transparent sources</strong><small>Each reply shows what it used</small></div>
                         </div>
                     </div>
 
-                    <div class="memory-settings-panel">
-                        <label>
-                            <input id="memory-confirmation-toggle" type="checkbox" checked>
-                            Ask me before saving suggested memories
-                        </label>
-                        <p>When enabled, Nexus puts potential memories in a review queue instead of saving them automatically.</p>
-                    </div>
-                </div>
-
-                <div class="pending-memory-section">
-                    <h2>Suggestions to review</h2>
-                    <p>Approve suggestions you want Nexus to remember, or dismiss them.</p>
-                    <div id="pending-memory-list" class="memory-list">
-                        <p>Loading suggestions...</p>
-                    </div>
-                </div>
-
-                <!-- Memory List -->
-                <div class="memory-list" id="memory-list">
-                    <p>Loading memories...</p>
-                </div>
-
-                <!-- Inline Memory Editor -->
-                <div
-                    class="memory-editor"
-                    id="memory-editor"
-                    style="display: none;"
-                >
-
-                    <div class="memory-editor-content">
-
-                        <div class="memory-editor-header">
-                            <h2>Edit Memory</h2>
-                            <p>Update the information Nexus has saved.</p>
-                        </div>
-
-                        <label for="memory-edit-input">
-                            Memory Content
-                        </label>
-
-                        <textarea
-                            id="memory-edit-input"
-                            placeholder="Enter memory content..."
-                            rows="5"
-                        ></textarea>
-
-                        <div class="memory-create-controls">
-                            <select id="memory-edit-category">
-                                <option value="personal">Personal</option>
-                                <option value="project">Project</option>
-                                <option value="education">Education</option>
-                                <option value="career">Career</option>
-                                <option value="preferences">Preferences</option>
-                                <option value="goals">Goals</option>
-                                <option value="other">Other</option>
-                            </select>
-                            <select id="memory-edit-importance">
-                                <option value="normal">Normal importance</option>
-                                <option value="important">Important</option>
-                            </select>
-                        </div>
-
-                        <div class="memory-editor-actions">
-
-                            <button
-                                id="save-memory-btn"
-                                type="button"
-                            >
-                                Save Changes
-                            </button>
-
-                            <button
-                                id="cancel-memory-btn"
-                                type="button"
-                            >
-                                Cancel
-                            </button>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </section>
-
-
-            <!-- Message Input -->
-            <footer class="input-section">
-
-                <div class="input-container">
-
-                    <textarea
-                        placeholder="Message Nexus..."
-                        rows="1"
-                    ></textarea>
-
-                    <div class="input-bottom">
-
-                        <span class="mode-label">
-                            General Mode
-                        </span>
-
-                        <button class="send-btn">
-                            ↑
+                    <p class="prompt-label">Try one of these</p>
+                    <div class="prompt-grid" id="prompt-grid">
+                        <button type="button" class="prompt-card" data-prompt="What should I focus on this week to reach my goal?">
+                            <strong>What should I focus on this week?</strong>
+                            <small>Uses saved goals and preferences</small>
                         </button>
-
+                        <button type="button" class="prompt-card" data-prompt="Suggest the next feature I should build for my project, with a short code example.">
+                            <strong>Suggest my project's next feature</strong>
+                            <small>Recalls your current project</small>
+                        </button>
+                        <button type="button" class="prompt-card" data-prompt="I am learning TypeScript. Can you explain generics simply?">
+                            <strong>"I am learning TypeScript…"</strong>
+                            <small>Creates a new memory suggestion</small>
+                        </button>
                     </div>
-
                 </div>
+            </section>
 
-                <p class="disclaimer">
-                    Nexus can make mistakes. Verify important information.
-                </p>
-
+            <footer class="composer-wrap">
+                <form class="composer" id="composer">
+                    <textarea id="message-input" rows="1" placeholder="Message Nexus…" aria-label="Message Nexus" maxlength="8000"></textarea>
+                    <div class="composer-bar">
+                        <span class="composer-hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span>
+                        <button class="send-btn" id="send-btn" type="submit" aria-label="Send message" disabled>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                        </button>
+                    </div>
+                </form>
+                <p class="disclaimer">Nexus can make mistakes. Verify important information.</p>
             </footer>
-
         </main>
 
+        <!-- Right sidebar: Memory System 2.0 -->
+        <aside class="memory-panel" id="memory-panel" aria-label="Memory">
+            <div class="memory-head">
+                <div>
+                    <h2>Memory</h2>
+                    <small>What Nexus knows about you</small>
+                </div>
+                <button class="icon-btn" id="memory-close" type="button" aria-label="Collapse memory panel">
+                    <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+                </button>
+            </div>
+
+            <div class="memory-scroll">
+                <section class="pending-section" id="pending-section">
+                    <div class="section-head">
+                        <h3><span class="pulse" aria-hidden="true"></span>Pending suggestions</h3>
+                        <span class="pill" id="pending-count">0</span>
+                    </div>
+                    <p class="section-hint">Nexus noticed these in your chats. Approve them to remember, or dismiss them.</p>
+                    <div id="pending-list" class="pending-list"></div>
+                </section>
+
+                <div class="memory-tools">
+                    <div class="search-box">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                        <input id="memory-search" type="search" placeholder="Search memories…" aria-label="Search memories" autocomplete="off">
+                    </div>
+                    <label class="chip-toggle">
+                        <input type="checkbox" id="important-only">
+                        <span>★ Important only</span>
+                    </label>
+                </div>
+
+                <details class="add-memory" id="add-memory">
+                    <summary>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                        Add a memory
+                    </summary>
+                    <form id="add-memory-form" class="add-memory-form">
+                        <textarea id="new-memory-content" rows="2" placeholder="What should Nexus remember?" required></textarea>
+                        <div class="row">
+                            <select id="new-memory-category" aria-label="Category"></select>
+                            <select id="new-memory-importance" aria-label="Importance">
+                                <option value="normal">Normal</option>
+                                <option value="important">Important</option>
+                            </select>
+                            <button type="submit" class="btn btn-primary btn-sm" id="add-memory-btn">Save</button>
+                        </div>
+                    </form>
+                </details>
+
+                <div id="memory-groups" class="memory-groups">
+                    <div class="skeleton-list"><span></span><span></span><span></span></div>
+                </div>
+            </div>
+
+            <div class="memory-foot">
+                <label class="switch">
+                    <input id="memory-confirmation-toggle" type="checkbox" checked>
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span>Ask before saving new memories</span>
+                </label>
+            </div>
+        </aside>
     </div>
 
-    <script src="/static/app.js"></script>
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
+    <dialog class="confirm-dialog" id="confirm-dialog">
+        <form method="dialog">
+            <h3 id="confirm-title">Are you sure?</h3>
+            <p id="confirm-text"></p>
+            <div class="dialog-actions">
+                <button value="cancel" class="btn btn-ghost">Cancel</button>
+                <button value="ok" class="btn btn-danger" id="confirm-ok">Delete</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="/static/app.js" defer></script>
 </body>
 </html>

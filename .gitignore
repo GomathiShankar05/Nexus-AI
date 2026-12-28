@@ -1,6 +1,7 @@
 # Secrets
 .env
 .env.*
+!.env.example
 
 # Personal database
 nexus.db
@@ -21,3 +22,5 @@ __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+# Local Claude Code config
+.claude/

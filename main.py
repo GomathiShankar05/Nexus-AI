@@ -1,6 +1,8 @@
+import os
 import re
 
 from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -15,6 +17,8 @@ from database import (
     save_memory_from_message
 )
 from gemini_client import generate_response
+from demo_seed import demo_mode_enabled, seed_demo_data
+from rate_limit import DemoRateLimiter, client_id_from_request
 
 
 app = FastAPI(
@@ -23,7 +27,16 @@ app = FastAPI(
     version="1.2.0"
 )
 
+DEMO_MODE = demo_mode_enabled()
+# Longest chat message accepted in demo mode, to protect the API quota.
+DEMO_MAX_MESSAGE_CHARS = int(os.getenv("DEMO_MAX_MESSAGE_CHARS", "2000"))
+
 init_db()
+if seed_demo_data():
+    print("Demo mode: empty database detected, so sample data was seeded.")
+
+demo_rate_limiter = DemoRateLimiter()
+
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
@@ -239,8 +252,17 @@ def get_context_sources(message, conversation_id):
 @app.get("/")
 async def home(request: Request):
     return templates.TemplateResponse(
-        request=request, name="index.html", context={}
+        request=request, name="index.html", context={"demo_mode": DEMO_MODE}
     )
+
+
+@app.get("/app-config")
+def app_config():
+    return {
+        "demo_mode": DEMO_MODE,
+        "rate_limit_per_minute": demo_rate_limiter.per_minute if DEMO_MODE else None,
+        "max_message_chars": DEMO_MAX_MESSAGE_CHARS if DEMO_MODE else None,
+    }
 
 
 @app.get("/health")
@@ -291,9 +313,32 @@ def remove_conversation(conversation_id: int):
 
 
 @app.post("/chat")
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, http_request: Request):
     if not request.message.strip():
         return {"error": "Message cannot be empty."}
+
+    if DEMO_MODE:
+        if len(request.message) > DEMO_MAX_MESSAGE_CHARS:
+            return JSONResponse(status_code=413, content={
+                "error": "message_too_long",
+                "detail": (
+                    f"The public demo accepts messages up to {DEMO_MAX_MESSAGE_CHARS} "
+                    "characters. Please shorten your message."
+                ),
+            })
+        allowed, retry_after, limit_message = demo_rate_limiter.check(
+            client_id_from_request(http_request)
+        )
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+                content={
+                    "error": "rate_limited",
+                    "detail": limit_message,
+                    "retry_after": retry_after,
+                },
+            )
 
     conversation_id = request.conversation_id
     if conversation_id is None:
@@ -318,6 +363,9 @@ def chat(request: ChatRequest):
             request.message, request.mode, conversation_id
         )
         reply = generate_response(prompt)
+        if not reply or not reply.strip():
+            raise ValueError("Gemini returned an empty response.")
+        ai_error = False
     except Exception as error:
         print("Gemini Error:", error)
         reply = (
@@ -325,6 +373,7 @@ def chat(request: ChatRequest):
             "Please try again."
         )
         context_sources = {"memories": [], "previous_chats": []}
+        ai_error = True
 
     save_message(conversation_id, "assistant", reply)
     return {
@@ -332,7 +381,8 @@ def chat(request: ChatRequest):
         "reply": reply,
         "memory_pending": pending_memory_id is not None,
         "memory_saved": memory_saved_automatically,
-        "context_sources": context_sources
+        "context_sources": context_sources,
+        "ai_error": ai_error
     }
 
 
@@ -406,3 +456,10 @@ def memory_settings():
 def update_memory_settings(data: MemoryConfirmationSetting):
     set_memory_confirmation_setting(data.enabled)
     return {"confirmation_enabled": data.enabled}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    # Render (and most hosts) give the port in $PORT. Locally it defaults to 8000.
+    uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

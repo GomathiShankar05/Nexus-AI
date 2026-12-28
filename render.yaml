@@ -1,0 +1,24 @@
+# Render Blueprint for the Nexus AI public demo (free tier).
+# Render's free filesystem is ephemeral, so SQLite resets when the service
+# spins down. DEMO_MODE re-seeds the sample workspace on each fresh start.
+services:
+  - type: web
+    name: nexus-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.0
+      - key: GEMINI_API_KEY
+        sync: false   # set this secret in the Render dashboard
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_RATE_LIMIT_PER_MINUTE
+        value: "5"
+      - key: DEMO_RATE_LIMIT_PER_DAY
+        value: "40"
+      - key: DEMO_GLOBAL_DAILY_LIMIT
+        value: "400"

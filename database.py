@@ -1,7 +1,13 @@
+import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent / "nexus.db"
+# NEXUS_DB_PATH lets tests and deployments point at a different SQLite file.
+# The default stays the local nexus.db next to this module.
+DB_PATH = Path(
+    os.getenv("NEXUS_DB_PATH")
+    or Path(__file__).resolve().parent / "nexus.db"
+)
 
 
 def get_connection():
@@ -285,6 +291,15 @@ def set_memory_confirmation_setting(enabled):
             VALUES ('memory_confirmation', ?)
             ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
         """, (value,))
+
+
+def count_rows():
+    """Row counts used by the demo seeder to confirm the database is empty."""
+    with get_connection() as connection:
+        return {
+            table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("conversations", "messages", "memories", "pending_memories")
+        }
 
 
 def auto_save_memory(message):
